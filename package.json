@@ -1,0 +1,8 @@
+{
+  "name": "experiment-e1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}
