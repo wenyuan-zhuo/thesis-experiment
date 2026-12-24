@@ -16,6 +16,8 @@ import {
 } from './core/flow.js';
 import {
   STORAGE_KEYS,
+  assignOnServer,
+  checkCodeOnServer,
   clearDraft,
   getPendingQueue,
   loadDraft,
@@ -211,9 +213,18 @@ function allConsentChecked() {
   return CONFIG.consentItems.every((item) => Boolean(state.consentChecked?.[item.id]));
 }
 
-function startSession1() {
-  const assignment = getOrCreateAssignment();
+async function startSession1() {
+  const storage = getStorage();
+  const saved = readJson(storage, STORAGE_KEYS.assignment, null);
+  let assignment = saved && saved.cell ? saved : null;
+  let preCode = state.anonymousCode || '';
+  if (!assignment) {
+    const res = await assignOnServer({ storage });
+    assignment = res.assignment;
+    preCode = res.anonymousCode || '';
+  }
   state = createInitialState(1, assignment);
+  state.anonymousCode = preCode;
   state.consentChecked = Object.fromEntries(CONFIG.consentItems.map((i) => [i.id, true]));
   state.step = getNextStep(1, 's1_entry');
   persist();
@@ -611,11 +622,13 @@ function renderContinueChoice() {
   finishBtn.disabled = !state.continueChoice;
   finishBtn.addEventListener('click', async () => {
     const storage = getStorage();
-    const usedCodes = readJson(storage, STORAGE_KEYS.usedCodes, []);
-    const code = generateAnonymousCode(usedCodes);
-    state.anonymousCode = code;
-    usedCodes.push(code);
-    writeJson(storage, STORAGE_KEYS.usedCodes, usedCodes);
+    if (!state.anonymousCode) {
+      const usedCodes = readJson(storage, STORAGE_KEYS.usedCodes, []);
+      const code = generateAnonymousCode(usedCodes);
+      state.anonymousCode = code;
+      usedCodes.push(code);
+      writeJson(storage, STORAGE_KEYS.usedCodes, usedCodes);
+    }
     state.step = getNextStep(1, 's1_continue_choice');
     persist();
     await submitCurrentSession(1);
@@ -720,15 +733,27 @@ function renderS2Code() {
 
   const stack = el('div', 'btn-stack');
   const goBtn = el('button', 'btn-primary', '开始第二次测验');
-  goBtn.addEventListener('click', () => {
-    const check = normalizeAnonymousCode(entryCodeInput);
-    if (!check.valid) {
-      entryCodeError = check.message;
+  goBtn.addEventListener('click', async () => {
+    const fmt = normalizeAnonymousCode(entryCodeInput);
+    if (!fmt.valid) {
+      entryCodeError = fmt.message;
       render();
       return;
     }
-    state.anonymousCode = check.code;
-    state.assignment = state.assignment || getOrCreateAssignment();
+    goBtn.disabled = true;
+    const serverCheck = await checkCodeOnServer(fmt.code, { storage });
+    if (!serverCheck.valid) {
+      entryCodeError = serverCheck.message || '编号校验未通过，请确认后重试。';
+      render();
+      return;
+    }
+    state.anonymousCode = serverCheck.anonymousCode || fmt.code;
+    state.assignment = serverCheck.assignment?.cell
+      ? serverCheck.assignment
+      : state.assignment || getOrCreateAssignment();
+    if (serverCheck.delayedForm) {
+      state.assignment = { ...state.assignment, delayedForm: serverCheck.delayedForm };
+    }
     state.delayedIndex = 0;
     state.delayedAnswers = [];
     state.step = getNextStep(2, 's2_code');
