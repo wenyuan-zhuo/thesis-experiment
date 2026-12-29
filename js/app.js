@@ -41,6 +41,7 @@ let currentDwellNotice = '';
 let entryCodeInput = '';
 let entryCodeError = '';
 let showRepeatWarning = false;
+const DEMO = new URLSearchParams(window.location.search).get('demo') === '1';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -98,7 +99,7 @@ function getTestBank(formLetter) {
 }
 
 function renderBanner() {
-  const badge = el('div', 'badge', CONFIG.sampleBanner);
+  const badge = el('div', 'badge', DEMO ? '预览模式：示例题库已自动载入，填写内容不会提交' : CONFIG.sampleBanner);
   return badge;
 }
 
@@ -124,7 +125,38 @@ function renderPendingRetryCard(container) {
   container.appendChild(box);
 }
 
+function renderDemoEntry() {
+  const card = el('section', 'card');
+  card.appendChild(renderBanner());
+  card.appendChild(el('h2', 'card-title', '流程预览（示例题库）'));
+  card.appendChild(el('p', '', '示例题库已经自动载入，不用导入任何文件。选一个组别就能从头走完整个流程：基线问卷 → 6 道学习题 → 感受问卷 → 即时测验 → 生成编号。预览填写的内容不会提交、不会进数据表，可以反复走。'));
+  card.appendChild(el('p', 'muted', '正式题目还没写好，现在看到的题目、解析、量表全是示例占位，正式版只换内容、流程不变。'));
+  const stack = el('div', 'btn-stack');
+  const fullBtn = el('button', 'btn-primary', '预览：完整解析组');
+  fullBtn.addEventListener('click', () => startDemo('full'));
+  const stepBtn = el('button', 'btn-primary', '预览：分步提示组');
+  stepBtn.addEventListener('click', () => startDemo('step'));
+  stack.appendChild(fullBtn);
+  stack.appendChild(stepBtn);
+  card.appendChild(stack);
+  root.appendChild(card);
+}
+
+function startDemo(group) {
+  const assignment = group === 'step'
+    ? { cell: 'step_AB', group: 'step', groupLabel: '分步提示组', formOrder: 'AB', immediateForm: 'A', delayedForm: 'B' }
+    : { cell: 'full_AB', group: 'full', groupLabel: '完整解析组', formOrder: 'AB', immediateForm: 'A', delayedForm: 'B' };
+  state = createInitialState(1, assignment);
+  state.anonymousCode = 'DEMO01';
+  state.consentChecked = Object.fromEntries(CONFIG.consentItems.map((i) => [i.id, true]));
+  state.step = getNextStep(1, 's1_entry');
+  persist();
+  resetPhaseTimer();
+  render();
+}
+
 function renderEntry() {
+  if (DEMO) return renderDemoEntry();
   const storage = getStorage();
   const completedS1 = readJson(storage, STORAGE_KEYS.completedS1, null);
   const card = el('section', 'card');
@@ -176,6 +208,8 @@ function renderEntry() {
       state.consentChecked = { ...state.consentChecked, [item.id]: cb.checked };
       persist();
       startBtn.disabled = !allConsentChecked();
+      const h = card.querySelector('.consent-hint');
+      if (h) h.textContent = allConsentChecked() ? '' : '把上面 4 项都勾上，这个按钮就能点了。';
     });
     row.appendChild(cb);
     row.appendChild(el('span', '', item.text));
@@ -193,6 +227,8 @@ function renderEntry() {
     startSession1();
   });
 
+  const consentHint = el('p', 'muted consent-hint', allConsentChecked() ? '' : '把上面 4 项都勾上，这个按钮就能点了。');
+  card.appendChild(consentHint);
   const btnStack = el('div', 'btn-stack');
   btnStack.appendChild(startBtn);
   const secondBtn = el('button', 'btn-secondary', '我是第二次来（输入匿名编号）');
@@ -271,6 +307,7 @@ function renderBaseline() {
     resetPhaseTimer();
     render();
   });
+  if (!allAnswered) card.appendChild(el('p', 'muted', '3 题都选完，这个按钮就能点了。'));
   card.appendChild(nextBtn);
   root.appendChild(card);
 }
@@ -313,7 +350,7 @@ function renderLearning() {
     submitBtn.disabled = currentSelectedOption === null;
     submitBtn.addEventListener('click', () => {
       const elapsed = Date.now() - phaseStartedAt;
-      const warn = computeDwellWarning(elapsed, CONFIG.minDwellSeconds);
+      const warn = computeDwellWarning(elapsed, DEMO ? 0 : CONFIG.minDwellSeconds);
       if (warn.tooFast && !currentDwellNotice) {
         currentDwellNotice = warn.message;
         render();
@@ -523,6 +560,7 @@ function renderManipulationCheck() {
     resetPhaseTimer();
     render();
   });
+  if (!allDone) card.appendChild(el('p', 'muted', '10 题每题都点一个数字，这个按钮就能点了。'));
   card.appendChild(nextBtn);
   root.appendChild(card);
 }
@@ -574,7 +612,7 @@ function renderTestQuestion(isSession2) {
   nextBtn.disabled = currentSelectedOption === null;
   nextBtn.addEventListener('click', () => {
     const elapsed = Date.now() - phaseStartedAt;
-    const warn = computeDwellWarning(elapsed, CONFIG.minDwellSeconds);
+    const warn = computeDwellWarning(elapsed, DEMO ? 0 : CONFIG.minDwellSeconds);
     if (warn.tooFast && !currentDwellNotice) {
       currentDwellNotice = warn.message;
       render();
@@ -660,11 +698,11 @@ async function submitCurrentSession(sessionNum) {
         }),
   };
 
-  const res = await submitSession(payload, { storage: getStorage() });
+  const res = DEMO ? { ok: true } : await submitSession(payload, { storage: getStorage() });
   if (res.ok) {
     state.submitted = true;
     state.submitError = '';
-    if (sessionNum === 1) {
+    if (sessionNum === 1 && !DEMO) {
       writeJson(getStorage(), STORAGE_KEYS.completedS1, {
         anonymousCode: state.anonymousCode,
         assignment: state.assignment,
