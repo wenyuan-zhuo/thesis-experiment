@@ -6,7 +6,7 @@ export const CONFIG = {
   sampleBanner: '当前为示例材料，仅用于测试流程',
   delayDaysHint: 5,
   minDwellSeconds: 5,
-  BACKEND_URL: '', // 部署好 Google Apps Script 后填 Web 应用网址；留空时自动本机模拟
+  BACKEND_URL: 'https://script.google.com/macros/s/AKfycby6ybpw-DFv3xPwAcG4kaCsvrRq6upUQ32b9OBf0CMEys0hY3VOM4I2-MWef8wwVl9i/exec', // 部署好 Google Apps Script 后填 Web 应用网址；留空时自动本机模拟
 
   studyIntro: [
     '【示例文案】欢迎参加本次学习体验小调研。',
