@@ -78,11 +78,19 @@ async function postToBackend(bodyObj, options = {}) {
   if (!fetchFn) {
     throw new Error('当前环境不支持网络请求');
   }
-  const res = await fetchFn(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(bodyObj),
-  });
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), options.timeoutMs || 8000) : null;
+  let res;
+  try {
+    res = await fetchFn(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(bodyObj),
+      ...(ctrl ? { signal: ctrl.signal } : {}),
+    });
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
   if (!res.ok) {
     throw new Error(`HTTP ${res.status}`);
   }

@@ -218,13 +218,15 @@ function renderEntry() {
 
   const startBtn = el('button', 'btn-primary', '同意并开始第一次');
   startBtn.disabled = !allConsentChecked();
-  startBtn.addEventListener('click', () => {
+  startBtn.addEventListener('click', async () => {
     if (completedS1 && completedS1.anonymousCode && !showRepeatWarning) {
       showRepeatWarning = true;
       render();
       return;
     }
-    startSession1();
+    startBtn.disabled = true;
+    startBtn.textContent = '正在准备，请稍等…';
+    await startSession1();
   });
 
   const consentHint = el('p', 'muted consent-hint', allConsentChecked() ? '' : '把上面 4 项都勾上，这个按钮就能点了。');
