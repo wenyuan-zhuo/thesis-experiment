@@ -33,6 +33,7 @@ const appTitle = document.getElementById('appTitle');
 const progressText = document.getElementById('progressText');
 appTitle.textContent = CONFIG.appTitle;
 
+const DEMO = new URLSearchParams(window.location.search).get('demo') === '1';
 let state = initState();
 let phaseStartedAt = Date.now();
 let currentQuestionMs = 0;
@@ -41,7 +42,6 @@ let currentDwellNotice = '';
 let entryCodeInput = '';
 let entryCodeError = '';
 let showRepeatWarning = false;
-const DEMO = new URLSearchParams(window.location.search).get('demo') === '1';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -68,6 +68,7 @@ function getOrCreateAssignment() {
 }
 
 function initState() {
+  if (DEMO) return createInitialState(1, null);
   const storage = getStorage();
   const draft = restoreDraft(loadDraft(storage));
   if (draft && draft.step !== 's1_done' && draft.step !== 's2_done') {
